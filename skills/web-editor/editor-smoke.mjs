@@ -226,6 +226,7 @@ for i in 0..<doc.pageCount {
   assert.equal(await quick.getByRole('textbox').count(), 1);
   assert.equal(await summaryInput.evaluate(el => el === document.activeElement), true);
   assert.equal((await preview.boundingBox()).width, paperWidth);
+  assert.equal((await quick.boundingBox()).width, 520, 'Quick edit has more room on desktop');
   const editedSummary = summary.repeat(8) + '编辑回归测试。';
   await summaryInput.fill(editedSummary);
   await restore.waitFor();
@@ -249,7 +250,8 @@ for i in 0..<doc.pageCount {
   await assertSummaryLayout();
   await page.waitForFunction(() => {
     const box = document.querySelector('.quick-field-edit')?.getBoundingClientRect();
-    return box && box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight;
+    return box && box.width === 396 && box.left >= 8 && box.right <= window.innerWidth - 8
+      && box.top >= 0 && box.bottom <= window.innerHeight;
   });
   await page.screenshot({ path: join(scratch, 'quick-narrow.png') });
   await quick.getByRole('button', { name: '展开编辑' }).click();

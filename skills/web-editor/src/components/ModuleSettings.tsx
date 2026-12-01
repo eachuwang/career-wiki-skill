@@ -7,7 +7,7 @@ interface ModuleSettingsProps {
   modules: ModuleInstance[];
   wikiEntities: WikiEntity[];
   onApplyModules: (types: EntityType[]) => boolean | Promise<boolean>;
-  onOpenModule: (moduleId: string) => void;
+  onOpenModule: (moduleId: string, trigger: HTMLButtonElement) => void;
 }
 
 function DisplayedModuleRow({
@@ -27,8 +27,8 @@ function DisplayedModuleRow({
         type="button"
         className="module-card-main"
         onClick={() => onOpenModule(module.id)}
-        title={'编辑' + module.label}
-        aria-label={'打开' + module.label + '编辑窗'}
+        title={'管理' + module.label}
+        aria-label={'管理' + module.label + '条目'}
       >
         <span className="module-card-icon">
           <UiIcon name={module.type} size={16} />
@@ -189,8 +189,8 @@ export default function ModuleSettings({
                         module={m}
                         count={wikiEntities.filter((e) => e.entity === m.type).length}
                         onOpenModule={(moduleId) => {
-                          onOpenModule(moduleId);
                           closePanel();
+                          if (triggerRef.current) onOpenModule(moduleId, triggerRef.current);
                         }}
                         onHide={() => handleHide(m.type)}
                       />

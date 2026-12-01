@@ -13,7 +13,7 @@ const home = join(scratch, 'home');
 const root = join(scratch, 'wiki');
 const knowledge = join(root, 'knowledge');
 const resumes = join(root, '.career-wiki-skill', 'resumes');
-await Promise.all([home, resumes, join(knowledge, 'persons'), join(knowledge, 'experiences'), join(knowledge, 'summaries')]
+await Promise.all([home, resumes, join(knowledge, 'persons'), join(knowledge, 'experiences'), join(knowledge, 'summaries'), join(knowledge, 'projects')]
   .map(path => mkdir(path, { recursive: true })));
 await writeFile(join(knowledge, 'index.md'), '---\nokf_version: "0.2"\n---\n# Career Wiki\n');
 await writeFile(join(knowledge, 'persons', 'synthetic.md'), `---
@@ -37,6 +37,13 @@ description: '${('降低重复劳动，维护交付文档。Built the release wo
 ---
 `);
 }
+await writeFile(join(knowledge, 'projects', 'delivery.md'), `---
+type: career.project
+name: 交付流程项目
+description: 维护交付流程与数据接入。
+responsibilities: 编写发布脚本与团队文档。
+---
+`);
 const summary = '擅长构建 AI 应用，并与团队共同维护交付流程。';
 await writeFile(join(knowledge, 'summaries', 'profile.md'), `---
 type: career.summary
@@ -45,7 +52,7 @@ content: ${summary}
 ---
 `);
 await writeFile(join(resumes, 'sample.json'), JSON.stringify({
-  id: 'sample', name: 'Synthetic resume', template: '', modules: ['person', 'experience', 'summary'],
+  id: 'sample', name: 'Synthetic resume', template: '', modules: ['person', 'experience', 'summary', 'project'],
   privacy: { mask_name: true, mask_phone: true, mask_email: true },
 }));
 const apiPort = process.env.SMOKE_API_PORT || '49301';
@@ -151,12 +158,17 @@ try {
   await page.mouse.up();
   await page.waitForFunction((label) => document.querySelector('.outline-grip')?.getAttribute('aria-label') === label, first, {timeout: 3500});
   await page.screenshot({ path: join(scratch, 'desktop.png'), fullPage: true });
-  for (const format of ['JSON', 'HTML', 'PDF']) {
+  async function exportAndCheck(format, requiredText) {
     await page.getByRole('button', { name: '导出', exact: true }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog', { name: '导出简历' });
     await dialog.getByRole('radio', { name: new RegExp(format) }).click();
     const [download] = await Promise.all([
-      page.waitForEvent('download'),
+      Promise.race([
+        page.waitForEvent('download'),
+        dialog.getByRole('alert').waitFor().then(async () => {
+          throw new Error(`${format} export failed: ${await dialog.getByRole('alert').innerText()}`);
+        }),
+      ]),
       dialog.getByRole('button', { name: /下载|保存到|导出/ }).last().click(),
     ]);
     const output = join(scratch, `resume.${format.toLowerCase()}`);
@@ -179,19 +191,47 @@ for i in 0..<doc.pageCount {
       const text = await readFile(output, 'utf8');
       assert.doesNotMatch(text, /13912345678|synthetic@example.test|experiences\/sample-9\.md/);
       if (format === 'HTML') assert.match(text, /print-area resume-pages resume-document preset-band/);
+      if (requiredText) assert.ok(text.includes(requiredText), 'Export includes the current draft');
       for (let i = 1; i <= 9; i++) assert.match(text, new RegExp(`RecordEnd${i}\\.`));
     }
   }
-  await outline.getByRole('button', { name: '个人优势', exact: true }).click();
-  const inspector = page.getByRole('complementary', { name: '编辑个人优势' });
-  const summaryInput = inspector.getByRole('textbox', { name: '个人优势', exact: true });
-  const restore = inspector.getByRole('button', { name: '恢复 AI/Wiki 内容' });
+  await outline.getByRole('button', { name: /管理条目.*工作经历|工作经历.*管理条目/ }).click();
+  const manager = page.getByRole('complementary', { name: '管理工作经历' });
+  const hide = manager.getByRole('button', { name: /隐藏.*示例团队 9|隐藏.*Product engineer 9|隐藏.*Sample role 9/ });
+  const show = manager.getByRole('button', { name: /^恢复条目 / });
+  const experience = preview.getByText('RecordEnd9.', { exact: false });
+  await manager.waitFor();
+  assert.equal(await manager.getByRole('textbox').count(), 0, 'Management does not open a field editor');
+  await hide.click();
+  await experience.waitFor({ state: 'detached' });
+  await show.click();
+  await experience.waitFor();
+  await manager.getByRole('button', { name: /关闭/ }).click();
+  await preview.getByRole('button', { name: /维护交付流程与数据接入/ }).click();
+  const projectQuick = page.getByRole('dialog', { name: '就近编辑' });
+  assert.equal(await projectQuick.getByRole('textbox').count(), 1);
+  await projectQuick.getByRole('button', { name: '展开编辑' }).click();
+  const projectWide = page.getByRole('region', { name: '宽编辑' });
+  await projectWide.getByRole('textbox', { name: '岗位职责', exact: true }).waitFor();
+  assert.equal(await projectWide.getByRole('textbox', { name: '项目描述', exact: true }).evaluate(el => el === document.activeElement), true);
+  await projectWide.getByRole('button', { name: '返回预览' }).click();
+  const summaryTrigger = preview.getByRole('button', { name: summary, exact: true });
+  await summaryTrigger.scrollIntoViewIfNeeded();
+  const paperWidth = (await preview.boundingBox()).width;
+  await summaryTrigger.press('Enter');
+  const quick = page.getByRole('dialog', { name: '就近编辑' });
+  const summaryInput = quick.getByRole('textbox', { name: '个人优势', exact: true });
+  const restore = quick.getByRole('button', { name: '恢复 AI/Wiki 内容' });
+  await summaryInput.waitFor();
+  assert.equal(await quick.getByRole('textbox').count(), 1);
+  assert.equal(await summaryInput.evaluate(el => el === document.activeElement), true);
+  assert.equal((await preview.boundingBox()).width, paperWidth);
   const editedSummary = summary.repeat(8) + '编辑回归测试。';
   await summaryInput.fill(editedSummary);
   await restore.waitFor();
   await preview.getByText('编辑回归测试。', { exact: false }).waitFor();
-  async function assertSummaryLayout() {
-    const { field, label, input, actions } = await summaryInput.evaluate(el => {
+  async function assertSummaryLayout(textbox = summaryInput) {
+    const { field, label, input, actions } = await textbox.evaluate(el => {
       const field = el.closest('.field-editor');
       const bounds = node => {
         const { x, y, width, bottom } = node.getBoundingClientRect();
@@ -207,10 +247,41 @@ for i in 0..<doc.pageCount {
   await page.screenshot({ path: join(scratch, 'summary-desktop.png') });
   await page.setViewportSize({ width: 412, height: 860 });
   await assertSummaryLayout();
-  await restore.click();
-  assert.equal(await summaryInput.inputValue(), summary);
-  await preview.getByText(summary, { exact: true }).waitFor();
+  await page.waitForFunction(() => {
+    const box = document.querySelector('.quick-field-edit')?.getBoundingClientRect();
+    return box && box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight;
+  });
+  await page.screenshot({ path: join(scratch, 'quick-narrow.png') });
+  await quick.getByRole('button', { name: '展开编辑' }).click();
+  const wide = page.getByRole('region', { name: '宽编辑' });
+  const wideInput = wide.getByRole('textbox', { name: '个人优势', exact: true });
+  assert.equal(await wideInput.inputValue(), editedSummary);
+  assert.equal(await wideInput.evaluate(el => el === document.activeElement), true);
+  assert.equal(await preview.locator('textarea, input').count(), 0);
+  assert.equal(await wide.getByRole('textbox').count(), 1);
+  assert.equal(await page.getByRole('button', { name: '导出', exact: true }).isVisible(), true);
+  await assertSummaryLayout(wideInput);
+  await exportAndCheck('HTML', '编辑回归测试。');
+  await wide.getByRole('button', { name: '恢复 AI/Wiki 内容' }).click();
+  assert.equal(await wideInput.inputValue(), summary);
+  await wide.getByRole('button', { name: '返回预览' }).click();
+  await summaryTrigger.waitFor();
+  await page.waitForFunction(() => document.activeElement?.matches('.print-area [data-edit]'));
   await page.screenshot({ path: join(scratch, 'narrow.png'), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await summaryTrigger.click();
+  await summaryInput.fill('');
+  await quick.getByRole('button', { name: '完成' }).click();
+  await summaryTrigger.waitFor({ state: 'detached' });
+  await outline.getByRole('button', { name: '管理条目：个人优势' }).click();
+  await page.getByRole('complementary', { name: '管理个人优势' }).getByRole('button', { name: '编辑条目 1' }).click();
+  assert.equal(await wideInput.inputValue(), '');
+  await wide.getByRole('button', { name: '恢复 AI/Wiki 内容' }).click();
+  await wide.getByRole('button', { name: '返回预览' }).click();
+  await summaryTrigger.waitFor();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const format of ['JSON', 'HTML']) await exportAndCheck(format);
+  if (!process.env.SMOKE_SKIP_PDF) await exportAndCheck('PDF');
   assert.equal((await readFile(join(resumes, 'sample.json'), 'utf8')).includes('Synthetic resume'), true);
   console.log(`Editor smoke artifacts: ${scratch}`);
 } finally {

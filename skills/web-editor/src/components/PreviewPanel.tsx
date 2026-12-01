@@ -5,9 +5,10 @@ import type { ResumeView, ResumeViewSection } from '../resume/projection';
 import { getResumeContactItems } from '../resume/contact';
 import { A4_HEIGHT_MM, A4_WIDTH_MM, CONTENT_HEIGHT_MM, mmToPx, paginateBlocks, paragraphBlocks } from '../resume/page';
 import { getTemplatePreset } from '../resume/templates';
+import { paperFields, type PaperField } from './paperTargets';
 import UiIcon from './UiIcon';
 
-type EditBlock = (module: EntityType, path?: string, field?: string) => void;
+type EditBlock = (target: PaperField, anchor: HTMLElement) => void;
 interface PreviewPanelProps {
   view: ResumeView;
   template: TemplateConfig | null;
@@ -20,11 +21,15 @@ interface PageBlock {
   node: ReactNode;
 }
 
-function fieldText(children: ReactNode, activate?: () => void) {
-  if (!activate) return children;
+function fieldText(children: ReactNode, edit: EditBlock | undefined, target: PaperField) {
+  if (!edit) return children;
   return <span role="button" tabIndex={0} data-edit="1" title="点击编辑"
-    onClick={activate} onKeyDown={(event) => {
-      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(); }
+    ref={(node) => { if (node) paperFields.set(node, target); }}
+    onClick={(event) => edit(target, event.currentTarget)} onKeyDown={(event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        if (!event.repeat) edit(target, event.currentTarget);
+      }
     }}>{children}</span>;
 }
 
@@ -48,8 +53,8 @@ function sectionBlocks(section: ResumeViewSection, edit?: EditBlock): PageBlock[
         <div className="resume-skill-list">{group.items.map((item, index) => (
           <span key={item.path}>
             {index > 0 && ' · '}
-            {fieldText(String(item.fields.name ?? ''), edit && (() => edit(module, item.path, 'name')))}
-            {item.fields.level != null && fieldText('（' + item.fields.level + '）', edit && (() => edit(module, item.path, 'level')))}
+            {fieldText(String(item.fields.name ?? ''), edit, { module, path: item.path, field: 'name' })}
+            {item.fields.level != null && fieldText('（' + item.fields.level + '）', edit, { module, path: item.path, field: 'level' })}
           </span>
         ))}</div>
       </div>);
@@ -59,13 +64,13 @@ function sectionBlocks(section: ResumeViewSection, edit?: EditBlock): PageBlock[
     const detailFields = new Set(['description', 'responsibilities', 'content', 'tech_stack', 'url', 'location']);
     const sub = remaining.filter((field) => !detailFields.has(field) && field !== 'start' && field !== 'end').slice(0, 2);
     for (const item of section.items ?? []) {
-      const at = (field: string) => edit && (() => edit(module, item.path, field));
+      const at = (field: string, part?: number): PaperField => ({ module, path: item.path, field, part });
       const value = (field: string) => String(item.fields[field] ?? '');
       const paragraphs = (field: string, single: boolean) => {
         const label = field === 'description' && module !== 'project' ? '' : FIELD_LABELS[field];
         paragraphBlocks(item.fields[field]).forEach((text, index) => add(`${item.path}-${field}-${index}`,
           <div className={single ? 'resume-summary' : 'entry-desc entry-desc-block'}>
-            {fieldText(<>{index === 0 && label && <span className="entry-desc-label">{label}</span>}{text}</>, at(field))}
+            {fieldText(<>{index === 0 && label && <span className="entry-desc-label">{label}</span>}{text}</>, edit, at(field, index))}
           </div>,
         ));
       };
@@ -77,13 +82,13 @@ function sectionBlocks(section: ResumeViewSection, edit?: EditBlock): PageBlock[
       const end = dateText(item.fields.end);
       if (value(heading) || sub.some(value) || start || end) {
         add(item.path + '-head', <div className="entry entry-lead">
-          {value(heading) && <div className="entry-title">{fieldText(value(heading), at(heading))}</div>}
+          {value(heading) && <div className="entry-title">{fieldText(value(heading), edit, at(heading))}</div>}
           <div className="entry-sub">
             <span className="entry-role">{sub.filter(value).map((field, index) => (
-              <span key={field}>{index > 0 && ' · '}{fieldText(value(field), at(field))}</span>
+              <span key={field}>{index > 0 && ' · '}{fieldText(value(field), edit, at(field))}</span>
             ))}</span>
             {(start || end) && <span className="entry-date">
-              {start && fieldText(start, at('start'))}{start && ' – '}{end ? fieldText(end, at('end')) : '至今'}
+              {start && fieldText(start, edit, at('start'))}{start && ' – '}{end ? fieldText(end, edit, at('end')) : '至今'}
             </span>}
           </div>
         </div>);
@@ -101,17 +106,17 @@ function documentBlocks(view: ResumeView, edit?: EditBlock): PageBlock[] {
   const blocks: PageBlock[] = [];
   if (view.person) {
     const { fields, path } = view.person;
-    const at = (field: string) => edit && (() => edit('person', path, field));
+    const at = (field: string): PaperField => ({ module: 'person', path, field });
     blocks.push({ key: 'person', module: 'person', node: (
       <header className="resume-header">
         <div className="resume-identity">
-          {fields.name != null && <h1>{fieldText(String(fields.name), at('name'))}</h1>}
-          {fields.current_title != null && <div className="resume-headline">{fieldText(String(fields.current_title), at('current_title'))}</div>}
+          {fields.name != null && <h1>{fieldText(String(fields.name), edit, at('name'))}</h1>}
+          {fields.current_title != null && <div className="resume-headline">{fieldText(String(fields.current_title), edit, at('current_title'))}</div>}
         </div>
         <div className="resume-contact">
           {getResumeContactItems(fields).map((contact) => <span key={contact.field} className="resume-contact-item">
             <UiIcon name={contact.icon} size={13} className="resume-contact-icon" />
-            {fieldText(String(contact.value), at(contact.field))}
+            {fieldText(String(contact.value), edit, at(contact.field))}
           </span>)}
         </div>
       </header>

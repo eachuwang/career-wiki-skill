@@ -1,181 +1,70 @@
-/**
- * ModuleEditDialog — 文档旁的字段编辑区
- *
- * 承载单个模块的字段编辑:先选条目，再编辑字段。
- * 支持从预览文字点击定位到具体条目与字段并聚焦。
- */
-
-import { useEffect, useMemo, useState } from 'react';
-import { getOrderedEntityFieldEntries } from '../resume/fields';
-import { temporalKey } from '../resume/projection';
-import { getSelectedPolishFields } from '../resume/polish';
-import type {
-  ModuleInstance,
-  ResumePolishConfig,
-  ResumePolishField,
-  WikiEntity,
-} from '../types';
-import type { EditorSelection } from '../pages/ResumeEditor';
-import FieldEditor from './FieldEditor';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { temporalKey, type ResumeView, type ResumeViewItem } from '../resume/projection';
+import type { ModuleInstance, WikiEntity } from '../types';
+import { getPaperItemPaths } from './paperTargets';
 import UiIcon from './UiIcon';
 
-interface ModuleEditDialogProps {
+interface ModuleManagerProps {
   module: ModuleInstance;
   wikiEntities: WikiEntity[];
-  initialTarget: EditorSelection;
+  view: ResumeView | null;
+  previewRef: RefObject<HTMLDivElement>;
   onClose: () => void;
-  onOverrideField: (moduleId: string, itemPath: string, field: string, value: unknown) => void;
-  onRestoreField: (moduleId: string, itemPath: string, field: string) => void;
+  onLocate: (path: string) => void;
+  onEdit: (item: WikiEntity) => void;
   onToggleItemVisibility: (moduleId: string, itemId: string) => void;
-  polish?: ResumePolishConfig;
-  polishGeneratingKey?: string | null;
-  onRegeneratePolish?: (path: string, field: ResumePolishField) => void;
 }
 
-/** 条目展示名 */
-function getItemLabel(item: WikiEntity): string {
-  const name = item.fields.name ?? item.fields.title;
-  if (name) return String(name);
-  const pathName = String(item.path || '').split('/').pop() || '';
-  return pathName.replace(/\.md$/, '') || '(未命名)';
+function projectedItems(view: ResumeView | null, type: ModuleInstance['type']): ResumeViewItem[] {
+  if (type === 'person') return view?.person ? [view.person] : [];
+  const section = view?.sections.find((section) => section.module === type);
+  return section?.items ?? section?.groups?.flatMap((group) => group.items) ?? [];
 }
 
-/** 字段输入框 id(与条目索引、字段名对应,用于定位聚焦) */
-function fieldInputId(moduleId: string, index: number, field: string): string {
-  return moduleId + '-' + index + '-' + field;
-}
-
-export default function ModuleEditDialog({
-  module,
-  wikiEntities,
-  initialTarget,
-  onClose,
-  onOverrideField,
-  onRestoreField,
-  onToggleItemVisibility,
-  polish,
-  polishGeneratingKey,
-  onRegeneratePolish,
-}: ModuleEditDialogProps) {
-  const items = useMemo(() => {
-    const list = wikiEntities.filter((e) => e.entity === module.type);
-    // 与预览一致:按结束时间降序,进行中排最前
-    return [...list].sort((a, b) =>
-      temporalKey(b.fields).localeCompare(temporalKey(a.fields)),
-    );
-  }, [wikiEntities, module.type]);
-
-  const initialPath =
-    initialTarget.path && items.some((e) => e.path === initialTarget.path)
-      ? initialTarget.path
-      : items[0]?.path ?? null;
-
-  const [selectedPath, setSelectedPath] = useState<string | null>(initialPath);
-  const selectedIndex = items.findIndex((e) => e.path === selectedPath);
-  const selected = selectedIndex >= 0 ? items[selectedIndex] : null;
-
-  const polishSelectedFields = getSelectedPolishFields(polish);
-
-  useEffect(() => {
-    const field = initialTarget.field;
-    const input = field && selectedIndex >= 0
-      ? document.getElementById(fieldInputId(module.id, selectedIndex, field))
-      : null;
-    (input || document.getElementById('module-inspector-close'))?.focus();
-  }, []);
+export default function ModuleManager({ module, wikiEntities, view, previewRef, onClose, onLocate, onEdit, onToggleItemVisibility }: ModuleManagerProps) {
+  const items = wikiEntities.filter((item) => item.entity === module.type)
+    .sort((a, b) => temporalKey(b.fields).localeCompare(temporalKey(a.fields)));
+  const visibleItems = new Map(projectedItems(view, module.type).map((item) => [item.path, item]));
+  const close = useRef<HTMLButtonElement>(null);
+  const [paperPaths, setPaperPaths] = useState<ReadonlySet<string>>(() => new Set());
+  useLayoutEffect(() => { close.current?.focus(); }, [module.id]);
+  useLayoutEffect(() => { setPaperPaths(getPaperItemPaths(previewRef.current, module.type)); }, [previewRef, module.type, view]);
 
   return (
-      <aside className="module-dialog document-inspector no-print" aria-label={'编辑' + module.label}
-        onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}>
-        <div className="module-dialog-head">
-          <span className="module-dialog-icon">
-            <UiIcon name={module.type} size={18} />
-          </span>
-          <h2 className="module-dialog-title">{module.label}</h2>
-          <span className="module-dialog-count">
-            {items.length - module.hiddenItemIds.length} / {items.length} 条显示
-          </span>
-          <button
-            type="button"
-            id="module-inspector-close"
-            className="toolbar-button ghost module-dialog-close"
-            onClick={onClose}
-            title="关闭编辑窗"
-            aria-label="关闭编辑窗"
-          >
-            关闭
-          </button>
-        </div>
-        <div className="module-dialog-body">
-          <div className="module-item-list" aria-label={module.label + '条目列表'}>
-            {items.map((item) => {
-              const hidden = module.hiddenItemIds.includes(item.path);
-              return (
-                <div
-                  key={item.path}
-                  className={
-                    'module-item-option' +
-                    (selectedPath === item.path ? ' active' : '') +
-                    (hidden ? ' is-hidden' : '')
-                  }
-                >
-                  <button
-                    type="button"
-                    className="module-item-select"
-                    aria-pressed={selectedPath === item.path}
-                    onClick={() => setSelectedPath(item.path)}
-                  >
-                    <span className="module-item-label">{getItemLabel(item)}</span>
-                    {hidden && <span className="module-item-hidden-tag">已隐藏</span>}
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={() => onToggleItemVisibility(module.id, item.path)}
-                    title={hidden ? '恢复显示' : '从当前简历隐藏'}
-                    aria-label={(hidden ? '恢复' : '隐藏') + getItemLabel(item)}
-                  >
-                    <UiIcon name={hidden ? 'eye-off' : 'eye'} size={16} />
-                  </button>
-                </div>
-              );
-            })}
-            {items.length === 0 && (
-              <div className="module-item-empty">该模块暂无条目</div>
-            )}
-          </div>
-          <div className="module-item-fields">
-            {selected ? (
-              <>
-                <div className="module-item-fields-title">{getItemLabel(selected)}</div>
-                {getOrderedEntityFieldEntries(selected.entity, { ...selected.fields, ...module.overrides[selected.path] }).map(
-                  ([field, value]) => (
-                    <FieldEditor
-                      key={selected.path + field}
-                      field={field}
-                      value={value}
-                      moduleId={module.id}
-                      itemPath={selected.path}
-                      inputId={fieldInputId(module.id, selectedIndex, field)}
-                      onOverride={onOverrideField}
-                      isOverridden={Object.prototype.hasOwnProperty.call(
-                        module.overrides[selected.path] || {},
-                        field,
-                      )}
-                      onRestore={onRestoreField}
-                      polish={polish}
-                      polishSelectedFields={polishSelectedFields}
-                      polishGeneratingKey={polishGeneratingKey}
-                      onRegeneratePolish={onRegeneratePolish}
-                    />
-                  ),
-                )}
-              </>
-            ) : (
-              <div className="module-item-empty">请选择左侧条目</div>
-            )}
-          </div>
-        </div>
-      </aside>
+    <aside className="module-dialog document-inspector no-print" aria-label={'管理' + module.label}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        onClose();
+      }}>
+      <div className="module-dialog-head">
+        <span className="module-dialog-icon"><UiIcon name={module.type} size={18} /></span>
+        <h2 className="module-dialog-title">管理{module.label}</h2>
+        <span className="module-dialog-count">{visibleItems.size} / {items.length} 条显示</span>
+        <button type="button" ref={close} className="toolbar-button ghost module-dialog-close" onClick={onClose}>关闭</button>
+      </div>
+      <div className="module-item-list" aria-label={module.label + '条目列表'}>
+        {items.map((item, index) => {
+          const hidden = module.hiddenItemIds.includes(item.path);
+          const projected = visibleItems.get(item.path);
+          const fields = projected?.fields;
+          const label = String(fields?.name || fields?.title || fields?.company || fields?.school || '条目 ' + (index + 1));
+          return <div className={'module-item-option' + (hidden ? ' is-hidden' : '')} key={item.path}>
+            {paperPaths.has(item.path) ? <button type="button" className="module-item-select" onClick={() => onLocate(item.path)} title="定位到预览">
+              <span className="module-item-label">{label}</span>
+            </button> : <>
+              <span className="module-item-label">{label}</span>
+              <button type="button" className="toolbar-button ghost" onClick={() => onEdit(item)} aria-label={'编辑' + label}>编辑</button>
+            </>}
+            {hidden && <span className="module-item-hidden-tag">已隐藏</span>}
+            <button type="button" className="icon-button" onClick={() => onToggleItemVisibility(module.id, item.path)}
+              title={hidden ? '恢复显示' : '从当前简历隐藏'} aria-label={(hidden ? '恢复' : '隐藏') + label}>
+              <UiIcon name={hidden ? 'eye-off' : 'eye'} size={16} />
+            </button>
+          </div>;
+        })}
+        {items.length === 0 && <div className="module-item-empty">该模块暂无条目</div>}
+      </div>
+    </aside>
   );
 }

@@ -1006,7 +1006,8 @@
   position: fixed; z-index: var(--layer-popover);
   top: 8px;
   /* Clamp horizontally even before the viewport resize observer runs. */
-  --quick-width: min(380px, calc(100vw - 16px), var(--quick-width-limit, 380px));
+  --quick-preferred-width: 520px;
+  --quick-width: min(var(--quick-preferred-width), calc(100vw - 16px), var(--quick-width-limit, var(--quick-preferred-width)));
   left: clamp(8px, var(--quick-x, 8px), calc(100vw - var(--quick-width) - 8px));
   width: var(--quick-width);
   max-height: calc(100vh - 16px);

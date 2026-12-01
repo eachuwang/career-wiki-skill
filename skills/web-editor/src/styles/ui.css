@@ -1013,9 +1013,11 @@
 }
 .document-inspector .module-dialog-body { flex-direction: column; }
 .document-inspector .module-item-list { width: auto; flex: 0 0 auto; max-height: 144px; border: 0; border-bottom: 1px solid #e6e0da; }
-.document-inspector .module-item-fields { padding: 12px; }
-.document-inspector .field-editor { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.document-inspector .field-editor-label { text-align: left; }
+.document-inspector .module-item-fields { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+.document-inspector .field-editor { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.document-inspector .field-editor-label { padding-top: 0; text-align: left; }
+.document-inspector .field-editor-actions { grid-column: 1; flex-wrap: wrap; margin-top: 0; }
+.document-inspector .field-editor-textarea { overflow-y: auto; }
 .resume-document [data-edit] { cursor: pointer; border-radius: 2px; }
 .resume-document [data-edit]:hover { background: var(--accent-soft); }
 .document-workspace :focus-visible, .app-nav :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

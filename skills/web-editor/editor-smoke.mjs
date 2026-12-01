@@ -13,7 +13,7 @@ const home = join(scratch, 'home');
 const root = join(scratch, 'wiki');
 const knowledge = join(root, 'knowledge');
 const resumes = join(root, '.career-wiki-skill', 'resumes');
-await Promise.all([home, resumes, join(knowledge, 'persons'), join(knowledge, 'experiences')]
+await Promise.all([home, resumes, join(knowledge, 'persons'), join(knowledge, 'experiences'), join(knowledge, 'summaries')]
   .map(path => mkdir(path, { recursive: true })));
 await writeFile(join(knowledge, 'index.md'), '---\nokf_version: "0.2"\n---\n# Career Wiki\n');
 await writeFile(join(knowledge, 'persons', 'synthetic.md'), `---
@@ -37,8 +37,15 @@ description: '${('降低重复劳动，维护交付文档。Built the release wo
 ---
 `);
 }
+const summary = '擅长构建 AI 应用，并与团队共同维护交付流程。';
+await writeFile(join(knowledge, 'summaries', 'profile.md'), `---
+type: career.summary
+summary_type: auto-summary
+content: ${summary}
+---
+`);
 await writeFile(join(resumes, 'sample.json'), JSON.stringify({
-  id: 'sample', name: 'Synthetic resume', template: '', modules: ['person', 'experience'],
+  id: 'sample', name: 'Synthetic resume', template: '', modules: ['person', 'experience', 'summary'],
   privacy: { mask_name: true, mask_phone: true, mask_email: true },
 }));
 const apiPort = process.env.SMOKE_API_PORT || '49301';
@@ -175,7 +182,34 @@ for i in 0..<doc.pageCount {
       for (let i = 1; i <= 9; i++) assert.match(text, new RegExp(`RecordEnd${i}\\.`));
     }
   }
+  await outline.getByRole('button', { name: '个人优势', exact: true }).click();
+  const inspector = page.getByRole('complementary', { name: '编辑个人优势' });
+  const summaryInput = inspector.getByRole('textbox', { name: '个人优势', exact: true });
+  const restore = inspector.getByRole('button', { name: '恢复 AI/Wiki 内容' });
+  const editedSummary = summary.repeat(8) + '编辑回归测试。';
+  await summaryInput.fill(editedSummary);
+  await restore.waitFor();
+  await preview.getByText('编辑回归测试。', { exact: false }).waitFor();
+  async function assertSummaryLayout() {
+    const { field, label, input, actions } = await summaryInput.evaluate(el => {
+      const field = el.closest('.field-editor');
+      const bounds = node => {
+        const { x, y, width, bottom } = node.getBoundingClientRect();
+        return { x, y, width, bottom };
+      };
+      return { field: bounds(field), label: bounds(el.labels[0]), input: bounds(el), actions: bounds(field.querySelector('.field-editor-actions')) };
+    });
+    assert.ok(Math.abs(input.width - field.width) <= 1, 'Edited summary uses the full field width');
+    assert.ok(label.bottom <= input.y && input.bottom <= actions.y, 'Label, input, and actions stack vertically');
+    assert.ok(Math.abs(input.x - actions.x) <= 1 && actions.width <= field.width + 1, 'Actions stay aligned within the field');
+  }
+  await assertSummaryLayout();
+  await page.screenshot({ path: join(scratch, 'summary-desktop.png') });
   await page.setViewportSize({ width: 412, height: 860 });
+  await assertSummaryLayout();
+  await restore.click();
+  assert.equal(await summaryInput.inputValue(), summary);
+  await preview.getByText(summary, { exact: true }).waitFor();
   await page.screenshot({ path: join(scratch, 'narrow.png'), fullPage: true });
   assert.equal((await readFile(join(resumes, 'sample.json'), 'utf8')).includes('Synthetic resume'), true);
   console.log(`Editor smoke artifacts: ${scratch}`);

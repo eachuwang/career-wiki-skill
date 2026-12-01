@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { closestCorners, DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import ExportDialog from '../components/ExportDialog';
-import ModuleEditDialog from '../components/ModuleEditDialog';
+import ModuleManager from '../components/ModuleEditDialog';
+import ResumeFieldEditing, { getInitialWideField, type FieldTarget } from '../components/ResumeFieldEditing';
+import { findPaperField, type PaperField } from '../components/paperTargets';
 import ModuleSettings from '../components/ModuleSettings';
 import PolishControls from '../components/PolishControls';
 import PolishProviderSettings from '../components/PolishProviderSettings';
@@ -16,7 +18,7 @@ import UiIcon from '../components/UiIcon';
 import { exportResumePreview, type ResumeExportFormat } from '../resume/browserExport';
 import type { ResumeEditingWorkspace, ResumeEditingWorkspaceSnapshot } from '../resume/editingWorkspace';
 import { TEMPLATE_PRESETS } from '../resume/templates';
-import type { EntityType, ModuleInstance } from '../types';
+import type { EntityType, ModuleInstance, WikiEntity } from '../types';
 
 interface ResumeEditorProps {
   workspace: ResumeEditingWorkspace;
@@ -28,15 +30,31 @@ interface ResumeEditorProps {
   trailing?: ReactNode;
 }
 
-export interface EditorSelection {
-  moduleId: string;
+interface PaperScroll {
+  top: number;
+  left: number;
+}
+
+type EditingMode = null | ({ resumeId: string } & (
+  | { kind: 'quick'; target: FieldTarget; anchor: DOMRectReadOnly }
+  | { kind: 'wide'; target: FieldTarget; scroll: PaperScroll }
+  | { kind: 'manage'; moduleId: string; trigger: HTMLButtonElement }
+));
+
+interface PaperReturn {
+  module: EntityType;
   path?: string;
-  field?: string;
+  preferred?: FieldTarget;
+  scroll?: PaperScroll;
+  trigger?: HTMLButtonElement;
 }
 
 const SAVE_STATUS = { clean: '已保存', dirty: '未保存', saving: '保存中…', saved: '已保存', failed: '保存失败' };
 
-function OutlineRow({ module, selected, onOpen, onMove }: { module: ModuleInstance; selected: boolean; onOpen: () => void; onMove: (direction: 'up' | 'down') => void }) {
+function OutlineRow({ module, selected, onLocate, onManage, onMove }: {
+  module: ModuleInstance; selected: boolean; onLocate: () => void;
+  onManage: (trigger: HTMLButtonElement) => void; onMove: (direction: 'up' | 'down') => void;
+}) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: module.id });
   return <div ref={setNodeRef} className="outline-row" data-dragging={isDragging || undefined}
     style={{ transform: CSS.Transform.toString(transform), transition }}>
@@ -49,31 +67,110 @@ function OutlineRow({ module, selected, onOpen, onMove }: { module: ModuleInstan
       }}>
       <UiIcon name="grip" size={16} />
     </button>
-    <button type="button" className="outline-section" aria-current={selected ? 'true' : undefined} onClick={onOpen}>{module.label}</button>
+    <button type="button" className="outline-section" aria-current={selected ? 'true' : undefined} onClick={onLocate}>{module.label}</button>
+    <button type="button" className="icon-button" title="管理条目" aria-label={`管理条目：${module.label}`} onClick={(event) => onManage(event.currentTarget)}>
+      <UiIcon name="settings" size={15} />
+    </button>
   </div>;
 }
 
 export default function ResumeEditor({ workspace, state, wikiEmpty, onCompile, page, onNavigate, trailing }: ResumeEditorProps) {
   const { dispatch } = workspace;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
-  const [selection, setSelection] = useState<EditorSelection | null>(null);
+  const [editing, setEditing] = useState<EditingMode>(null);
+  const mode = editing?.resumeId === state.currentResumeId ? editing : null;
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [emptyAction, setEmptyAction] = useState<'import' | 'interview' | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const returnFocus = useRef<HTMLElement | null>(null);
+  const returnToPaper = useRef<PaperReturn | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const closeOverlay = useCallback(() => { void dispatch({ type: 'close-overlay' }); }, [dispatch]);
-  useEffect(() => { setSelection(null); }, [state.currentResumeId]);
+  const wide = mode?.kind === 'wide';
+  useLayoutEffect(() => { previewRef.current?.toggleAttribute('inert', wide); }, [wide, state.resumeView !== null]);
+  const target = mode && mode.kind !== 'manage' ? mode.target : null;
+  const module = state.modules.find(({ id }) => id === (mode?.kind === 'manage' ? mode.moduleId : target?.moduleId));
+  const item = target && state.resumeWikiEntities.find(({ path, entity }) => path === target.path && entity === target.module);
+  const fieldAvailable = item && module && (mode?.kind === 'wide' || !module.hiddenItemIds.includes(item.path));
+  const scrollElement = () => previewRef.current?.querySelector<HTMLElement>('.resume-preview-scroll');
 
-  const openField = (moduleId: string, path?: string, field?: string) => {
-    if (!selection) returnFocus.current = document.activeElement as HTMLElement;
-    setSelection({ moduleId, path, field });
+  const closeEditor = () => {
+    if (mode?.kind === 'manage' && module) returnToPaper.current = { module: module.type, trigger: mode.trigger };
+    else if (target) returnToPaper.current = { module: target.module, path: target.path, preferred: target,
+      scroll: mode?.kind === 'wide' ? mode.scroll : undefined };
+    setEditing(null);
   };
-  const handleEditBlock = (moduleType: EntityType, path?: string, field?: string) => {
-    const module = state.modules.find((item) => item.type === moduleType);
-    if (module) openField(module.id, path, field);
+
+  useLayoutEffect(() => {
+    if (editing && !mode) {
+      returnToPaper.current = null;
+      setEditing(null);
+    }
+  }, [editing, mode]);
+
+  useLayoutEffect(() => {
+    if (mode && (!module || (mode.kind !== 'manage' && !fieldAvailable))) {
+      const paper = mode.kind === 'manage' ? null : mode.target;
+      if (paper) returnToPaper.current = { module: paper.module, path: paper.path, preferred: paper,
+        scroll: mode.kind === 'wide' ? mode.scroll : undefined };
+      setEditing(null);
+    }
+  }, [fieldAvailable, mode, module]);
+
+  useLayoutEffect(() => {
+    const request = returnToPaper.current;
+    const preview = previewRef.current;
+    if (mode || !request || !preview) return;
+    returnToPaper.current = null;
+    const scroll = preview.querySelector<HTMLElement>('.resume-preview-scroll');
+    if (request.scroll && scroll) {
+      scroll.scrollTop = request.scroll.top;
+      scroll.scrollLeft = request.scroll.left;
+    }
+    if (request.trigger?.isConnected && request.trigger.getClientRects().length) {
+      request.trigger.focus({ preventScroll: true });
+      return;
+    }
+    const anchor = request.path !== undefined
+      ? findPaperField(preview, request.module, request.path, request.preferred)
+      : preview.querySelector<HTMLElement>(`.print-area [data-section="${request.module}"] [data-edit]`);
+    const destination = anchor ?? preview;
+    destination.focus({ preventScroll: true });
+    if (anchor && scroll) {
+      const viewport = scroll.getBoundingClientRect();
+      const bounds = anchor.getBoundingClientRect();
+      if (bounds.bottom <= viewport.top || bounds.top >= viewport.bottom || bounds.right <= viewport.left || bounds.left >= viewport.right) {
+        anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    }
+  }, [mode]);
+
+  const handleEditBlock = (paper: PaperField, anchor: HTMLElement) => {
+    const found = state.modules.find((candidate) => candidate.type === paper.module);
+    if (found) setEditing({ kind: 'quick', resumeId: state.currentResumeId, target: { ...paper, moduleId: found.id }, anchor: anchor.getBoundingClientRect() });
   };
-  const editingModule = state.modules.find((module) => module.id === selection?.moduleId);
+  const openManager = (moduleId: string, trigger: HTMLButtonElement) =>
+    setEditing({ kind: 'manage', resumeId: state.currentResumeId, moduleId, trigger });
+  const openWideEditor = (target: FieldTarget) => {
+    const scroll = scrollElement();
+    setEditing({ kind: 'wide', resumeId: state.currentResumeId, target,
+      scroll: { top: scroll?.scrollTop ?? 0, left: scroll?.scrollLeft ?? 0 } });
+  };
+  const editManagedItem = (item: WikiEntity) => {
+    if (!module || mode?.kind !== 'manage' || module.type !== item.entity) return;
+    const field = getInitialWideField(state, module, item);
+    openWideEditor({ moduleId: module.id, module: module.type, path: item.path, field });
+  };
+  const expandEditor = () => {
+    if (mode?.kind === 'quick') openWideEditor(mode.target);
+  };
+  const fieldEditor = mode && mode.kind !== 'manage' && module && item && fieldAvailable && (
+    <ResumeFieldEditing mode={mode.kind} target={mode.target} module={module} item={item} state={state}
+      key={JSON.stringify([mode.kind, mode.target.moduleId, mode.target.path, mode.target.field, mode.target.part])}
+      anchor={mode.kind === 'quick' ? mode.anchor : undefined} onClose={closeEditor} onExpand={expandEditor}
+      onOverride={(moduleId, itemPath, field, value) => void dispatch({ type: 'override-field', moduleId, itemPath, field, value })}
+      onRestore={(moduleId, itemPath, field) => void dispatch({ type: 'restore-field', moduleId, itemPath, field })}
+      onRegenerate={(path, field) => void dispatch({ type: 'regenerate-polish', path, field })} />
+  );
   const hasUnsavedDraft = state.saveStatus !== 'clean' && state.saveStatus !== 'saved';
   const feedback = state.feedback;
 
@@ -175,7 +272,7 @@ export default function ResumeEditor({ workspace, state, wikiEmpty, onCompile, p
         {feedback && feedback.message !== SAVE_STATUS[state.saveStatus] && state.activeOverlay !== 'polish' && (
           <div className="workspace-notice" role={feedback.tone === 'error' ? 'alert' : 'status'}>{feedback.message}</div>
         )}
-        <div className={'editor-workspace document-workspace' + (editingModule ? ' has-inspector' : '')}>
+        <div className={'editor-workspace document-workspace' + (mode?.kind === 'manage' && module ? ' has-inspector' : '')}>
           <div className="document-outline">
             <button type="button" className="outline-toggle toolbar-button" aria-expanded={outlineOpen} onClick={() => setOutlineOpen((open) => !open)}>章节</button>
             <div className={'outline-content' + (outlineOpen ? ' is-open' : '')}>
@@ -184,37 +281,43 @@ export default function ResumeEditor({ workspace, state, wikiEmpty, onCompile, p
                 <span className="sr-only" id="outline-reorder-help">按上键或下键移动当前章节。</span>
                 <SortableContext items={state.modules.map((module) => module.id)} strategy={verticalListSortingStrategy}>
                   {state.modules.map((module) => (
-                    <OutlineRow key={module.id} module={module} selected={selection?.moduleId === module.id}
-                      onMove={(direction) => void dispatch({ type: 'move-module', moduleId: module.id, direction })} onOpen={() => {
-                      previewRef.current?.querySelector(`[data-section="${module.type}"]`)?.scrollIntoView({ block: 'nearest' });
-                      openField(module.id);
-                    }} />
+                    <OutlineRow key={module.id} module={module} selected={(target?.moduleId ?? (mode?.kind === 'manage' ? mode.moduleId : null)) === module.id}
+                      onMove={(direction) => void dispatch({ type: 'move-module', moduleId: module.id, direction })}
+                      onManage={(trigger) => openManager(module.id, trigger)}
+                      onLocate={() => {
+                        returnToPaper.current = { module: module.type };
+                        if (mode) setEditing(null);
+                        else {
+                          returnToPaper.current = null;
+                          previewRef.current?.querySelector(`[data-section="${module.type}"]`)?.scrollIntoView({ block: 'nearest' });
+                        }
+                      }} />
                   ))}
                 </SortableContext>
               </nav>
               <ModuleSettings modules={state.modules} wikiEntities={state.resumeWikiEntities}
                 onApplyModules={async (moduleTypes) => (await dispatch({ type: 'select-modules', moduleTypes })).status !== 'failed'}
-                onOpenModule={(id) => openField(id)} />
+                onOpenModule={openManager} />
             </div>
           </div>
-          <main className="preview-pane" ref={previewRef}>
-            {state.resumeView && <PreviewPanel view={state.resumeView} template={state.currentTemplate} onEditBlock={handleEditBlock} />}
+          <main className="preview-pane">
+            <div className="paper-layer" ref={previewRef} tabIndex={-1} aria-label="简历预览">
+              {state.resumeView && <PreviewPanel view={state.resumeView} template={state.currentTemplate} onEditBlock={handleEditBlock} />}
+            </div>
+            {mode?.kind === 'wide' && fieldEditor}
           </main>
-          {editingModule && selection && (
-            <ModuleEditDialog
-              key={`${state.currentResumeId}:${selection.moduleId}:${selection.path ?? ''}:${selection.field ?? ''}`}
-              module={editingModule}
-              wikiEntities={state.resumeWikiEntities}
-              initialTarget={selection}
-              onClose={() => { setSelection(null); returnFocus.current?.focus({ preventScroll: true }); }}
-              onOverrideField={(moduleId, itemPath, field, value) => void dispatch({ type: 'override-field', moduleId, itemPath, field, value })}
-              onRestoreField={(moduleId, itemPath, field) => void dispatch({ type: 'restore-field', moduleId, itemPath, field })}
-              onToggleItemVisibility={(moduleId, itemId) => void dispatch({ type: 'toggle-item-visibility', moduleId, itemId })}
-              polish={state.polishEnabled ? state.polish : undefined}
-              polishGeneratingKey={state.polishGeneratingKey}
-              onRegeneratePolish={(path, field) => void dispatch({ type: 'regenerate-polish', path, field })}
-            />
-          )}
+          {mode?.kind === 'manage' && module && <ModuleManager module={module} wikiEntities={state.resumeWikiEntities}
+            view={state.resumeView} previewRef={previewRef} onClose={closeEditor} onEdit={editManagedItem} onLocate={(path) => {
+              const preview = previewRef.current;
+              if (!preview || !findPaperField(preview, module.type, path)) {
+                const item = state.resumeWikiEntities.find((item) => item.entity === module.type && item.path === path);
+                if (item) editManagedItem(item);
+                return;
+              }
+              returnToPaper.current = { module: module.type, path };
+              setEditing(null);
+            }} onToggleItemVisibility={(moduleId, itemId) => void dispatch({ type: 'toggle-item-visibility', moduleId, itemId })} />}
+          {mode?.kind === 'quick' && fieldEditor}
         </div>
         <ExportDialog open={state.activeOverlay === 'export'} resumeName="简历" unsaved={hasUnsavedDraft}
           privacyEnabledCount={Object.values(state.privacy).filter(Boolean).length} onClose={closeOverlay}

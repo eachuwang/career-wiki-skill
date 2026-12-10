@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { EntityType, TemplateConfig } from '../types';
 import type { ResumeView, ResumeViewSection } from '../resume/projection';
@@ -64,6 +64,7 @@ function sectionBlocks(section: ResumeViewSection, edit?: EditBlock): PageBlock[
     const detailFields = new Set(['description', 'responsibilities', 'content', 'tech_stack', 'url', 'location']);
     const sub = remaining.filter((field) => !detailFields.has(field) && field !== 'start' && field !== 'end').slice(0, 2);
     for (const item of section.items ?? []) {
+      const firstBlock = blocks.length;
       const at = (field: string, part?: number): PaperField => ({ module, path: item.path, field, part });
       const value = (field: string) => String(item.fields[field] ?? '');
       const paragraphs = (field: string, single: boolean) => {
@@ -94,6 +95,10 @@ function sectionBlocks(section: ResumeViewSection, edit?: EditBlock): PageBlock[
         </div>);
       }
       remaining.filter((field) => !sub.includes(field) && field !== 'start' && field !== 'end').forEach((field) => paragraphs(field, false));
+      if (module === 'project' && blocks.length > firstBlock) {
+        const project = blocks.splice(firstBlock);
+        add(item.path, project.map(({ key, node }) => <Fragment key={key}>{node}</Fragment>));
+      }
     }
   }
   if (blocks.length && title) {
@@ -190,7 +195,7 @@ export default function PreviewPanel({ view, template, onEditBlock }: PreviewPan
         <div className="a4-content" ref={measureRef}>{measureBlocks.map((block) => <div className="paginate-block" key={block.key}>{block.node}</div>)}</div>
       </div>, document.body,
     )}
-    {overflow && <div className="workspace-notice" role="alert">有一段内容超过 A4 页面。请拆短长段落后再导出 HTML 或 PDF。</div>}
+    {overflow && <div className="workspace-notice" role="alert">有内容超过一页 A4。请缩短该条内容后再导出 HTML 或 PDF。</div>}
     <div ref={scrollRef} className="resume-preview-scroll no-print">
       <div className="preview-stage" style={{ width: A4_WIDTH_MM * scale + 'mm' }}>
         <div className="preview-page-shell" style={{ zoom: scale }}>

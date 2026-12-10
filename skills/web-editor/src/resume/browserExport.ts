@@ -27,7 +27,7 @@ function getStaticMarkup(root: ParentNode): string {
   const layout = preview?.getAttribute('data-layout');
   if (!preview || layout !== 'ready') {
     throw new Error(layout === 'overflow'
-      ? '有内容超过 A4 页面，请拆短长段落后重试。仍可导出 JSON。'
+      ? '有内容超过一页 A4，请缩短该条内容后重试。仍可导出 JSON。'
       : '预览尚未准备好，请稍后重试');
   }
   const clone = preview.cloneNode(true) as HTMLElement;

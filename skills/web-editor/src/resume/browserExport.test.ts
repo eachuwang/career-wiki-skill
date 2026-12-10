@@ -56,7 +56,7 @@ test('PDF 导出将当前预览的同一份 HTML 和 CSS 交给浏览器 PDF 引
     assert.equal(savedBlob?.type, 'application/pdf');
     assert.match(await savedBlob!.text(), /native-browser/);
     layout = 'overflow';
-    await assert.rejects(exportResumePreview({ format: 'html', filename: '简历', resumeName: '简历', resumeView: null }), /超过 A4/);
+    await assert.rejects(exportResumePreview({ format: 'html', filename: '简历', resumeName: '简历', resumeView: null }), /超过一页 A4/);
     layout = 'pending';
     await assert.rejects(exportResumePreview({ format: 'html', filename: '简历', resumeName: '简历', resumeView: null }), /尚未准备/);
   } finally {

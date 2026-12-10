@@ -44,6 +44,19 @@ description: 维护交付流程与数据接入。
 responsibilities: 编写发布脚本与团队文档。
 ---
 `);
+for (let i = 1; i <= 9; i++) {
+  await writeFile(join(knowledge, 'projects', `sample-${i}.md`), `---
+type: career.project
+name: Sample project ${i}
+role: ProjectRole${i}.
+start: '2020-01'
+end: '2021-03'
+description: '${'Built a project that helps teams plan and track their work. '.repeat(9)}'
+responsibilities: '${'Improved the workflow and supported the team. '.repeat(6)}'
+tech_stack: 'ProjectEnd${i}.'
+---
+`);
+}
 const summary = '擅长构建 AI 应用，并与团队共同维护交付流程。';
 await writeFile(join(knowledge, 'summaries', 'profile.md'), `---
 type: career.summary
@@ -95,6 +108,14 @@ try {
   for (let i = 1; i <= 9; i++) assert.match(await preview.innerText(), new RegExp(`RecordEnd${i}\\.`));
   assert.doesNotMatch(await preview.innerText(), /13912345678|synthetic@example.test/);
   assert.ok((await preview.locator('.a4-page').count()) > 1, 'Long résumé spans multiple pages');
+  await preview.getByText('ProjectEnd9.', { exact: false }).waitFor();
+  const previewPages = await preview.locator('.a4-page').allTextContents();
+  for (let i = 1; i <= 9; i++) {
+    const titlePage = previewPages.findIndex(text => text.includes(`ProjectRole${i}.`)) + 1;
+    const endPage = previewPages.findIndex(text => text.includes(`ProjectEnd${i}.`)) + 1;
+    assert.ok(titlePage && endPage, `Project ${i} appears in the preview`);
+    assert.equal(titlePage, endPage, `Project ${i} title is on page ${titlePage}; its last field is on page ${endPage}`);
+  }
   const clipped = await preview.locator('.a4-page').evaluateAll(pages => pages.some(p => {
     const paper = p.getBoundingClientRect();
     const style = getComputedStyle(p);

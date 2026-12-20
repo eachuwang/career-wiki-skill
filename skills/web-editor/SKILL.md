@@ -3,7 +3,7 @@ name: web-editor
 description: 打开 Career Wiki 简历编辑器，编辑或导出简历，应用模板和隐私设置，或查看 Wiki 图谱。通过本地工作区启动脚本打开同一个数据目录。
 version: 1.0.0
 author: career-wiki-skill
-license: MIT
+license: LicenseRef-MITNC-1.0
 metadata:
   hermes:
     tags: [web-editor, career-wiki-skill, frontend, react, resume, graph]

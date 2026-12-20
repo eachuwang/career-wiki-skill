@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Career Wiki OKF storage, migration, validation, and knowledge snapshot engine",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "exports": {
     "./career-knowledge": "./scripts/career_knowledge.mjs"

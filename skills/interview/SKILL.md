@@ -3,7 +3,7 @@ name: interview
 description: 用途：通过结构化采访采集求职者信息。当用户说"开始采访"、"录入信息"、"补充经历"或明确要求将个人/职业信息录入 Career Wiki时触发。产出原始 markdown 存 knowledge/references/raw/，不预提取，采完自动调 wiki 引擎 compile。
 version: 1.0.0
 author: career-wiki-skill
-license: MIT
+license: LicenseRef-MITNC-1.0
 metadata:
   hermes:
     tags: [interview, career-wiki-skill, data-collection, sources]

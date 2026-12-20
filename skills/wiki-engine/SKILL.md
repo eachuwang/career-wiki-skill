@@ -3,7 +3,7 @@ name: wiki-engine
 description: 编译、检查、迁移或删除 Career Wiki 知识时使用。读取 OKF Reference 原始材料，全量生成严格 OKF v0.2 career.* concepts，并维护标准 Markdown 关系、来源、信任与删除清单。
 version: 2.0.0
 author: career-wiki-skill
-license: MIT
+license: LicenseRef-MITNC-1.0
 metadata:
   hermes:
     tags: [wiki-engine, career-wiki-skill, compile, lint, okf]

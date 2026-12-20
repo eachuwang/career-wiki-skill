@@ -3,7 +3,7 @@ name: career-wiki-skill
 description: "用 AI Agent 采访采集信息，生成严格 OKF v0.2 职业知识库，并从同一知识源创建多份简历。当用户要求采访、导入简历、编译或检查知识库、迁移旧数据、生成简历、打开编辑器、管理模板或脱敏时使用。跨 Agent 兼容，用户数据默认纯本地存储。"
 version: 2.0.0
 author: eachuwang
-license: MIT
+license: LicenseRef-MITNC-1.0
 ---
 
 # career-wiki-skill

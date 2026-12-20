@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Career-Wiki-Skill 简历生成 API Server — 消费统一职业知识快照并提供简历接口",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "scripts": {
     "start": "node scripts/api_server.mjs",

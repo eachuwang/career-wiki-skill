@@ -3,7 +3,7 @@ name: file-parser
 description: 解析用户要求导入 Career Wiki 的简历或职业材料，保存来源并编译知识库。普通“读文件”或一次性文本提取不触发知识库写入。
 version: 1.0.0
 author: career-wiki-skill
-license: MIT
+license: LicenseRef-MITNC-1.0
 metadata:
   hermes:
     tags: [file-parser, career-wiki-skill, data-collection, sources, ocr]

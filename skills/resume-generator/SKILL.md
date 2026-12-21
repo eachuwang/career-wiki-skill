@@ -3,7 +3,7 @@ name: resume-generator
 description: Career Wiki Node HTTP adapter。严格读取 OKF Career Knowledge，管理简历和模板配置，并提供 AI 润色上下文、生成与模型列表接口。用户要求启动本地 API、配置 AI 润色、保存简历或管理模板时使用；简历预览与 PDF/HTML/JSON 导出由 web-editor 的 Resume Projection 负责。
 version: 1.0.0
 author: career-wiki-skill
-license: MIT
+license: LicenseRef-MITNC-1.0
 metadata:
   hermes:
     tags: [resume-generator, career-wiki-skill, api-server, resume, polish]

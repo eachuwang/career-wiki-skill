@@ -12,7 +12,7 @@
 
 跨 Agent 兼容 · 纯本地 Markdown · 支持 Claude Code / Codex / Hermes / OpenClaw 等所有支持 Skill 的 Agent
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-Compatible-blueviolet)](https://skills.sh)
 [![Runtime Neutral](https://img.shields.io/badge/Runtime-Neutral-green)](#runtime-兼容性)
 [![OKF](https://img.shields.io/badge/OKF-v0.2-blue)](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf)
@@ -204,4 +204,4 @@ career-wiki-skill 在以下 Agent 工具中均可使用：
 
 ## License
 
-MIT，详见 [LICENSE](LICENSE)。
+MITNC-1.0，详见 [LICENSE](LICENSE)。

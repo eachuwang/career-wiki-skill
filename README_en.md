@@ -12,7 +12,7 @@ English · [简体中文](README.md)
 
 Cross-agent compatible · Local Markdown data · Supports Claude Code / Codex / Hermes / OpenClaw and other agents that support the Skill format
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-Compatible-blueviolet)](https://skills.sh)
 [![Runtime Neutral](https://img.shields.io/badge/Runtime-Neutral-green)](#runtime-compatibility)
 [![OKF](https://img.shields.io/badge/OKF-v0.2-blue)](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf)
@@ -206,4 +206,4 @@ All SKILL.md files have passed the runtime compatibility scan with no single-age
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MITNC-1.0. See [LICENSE](LICENSE).
